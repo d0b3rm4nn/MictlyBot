@@ -374,9 +374,16 @@ async def otp_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"📡 Probando `{card.masked}` en `{target.name}`...", parse_mode="Markdown"
     )
 
-    future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+    user_id = update.effective_user.id
     waiters: dict = context.bot_data.setdefault("otp_waiters", {})
-    waiters[update.effective_user.id] = future
+    published: list[asyncio.Future[str]] = []
+
+    def publish(future: asyncio.Future[str] | None) -> None:
+        """Publica el future del intento en curso; el catcher escribe ahí."""
+        if future is None:
+            return
+        published.append(future)
+        waiters[user_id] = future
 
     fivesim: FiveSimOtpSource | None = None
     source: OtpSource
@@ -384,7 +391,7 @@ async def otp_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         fivesim = FiveSimOtpSource(context.bot_data["fivesim_token"])
         source = fivesim
     else:
-        source = ManualOtpSource(future)
+        source = ManualOtpSource(publish)
 
     bin_client = context.bot_data.get("bin_client")
     try:
@@ -409,7 +416,11 @@ async def otp_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await fivesim.release(cancel=True)
         return
     finally:
-        waiters.pop(update.effective_user.id, None)
+        # Solo se retira el future si sigue siendo el de esta ejecución: otro
+        # /otp del mismo usuario no debe quedarse sin catcher.
+        for future in published:
+            if waiters.get(user_id) is future:
+                waiters.pop(user_id, None)
 
     if fivesim:
         with suppress(Exception):

@@ -22,8 +22,8 @@ from .handlers import (
     gen_cmd,
     help_cmd,
     luhn_checker,
-    otp_code_catcher,
     otp_cmd,
+    otp_code_catcher,
     start,
     target_cmd,
 )

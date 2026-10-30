@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlsplit
 
 
 @dataclass(slots=True)
@@ -14,6 +16,14 @@ class Challenge:
     source: str = ""
     livemode: bool = True
     return_url: str = ""
+
+    @property
+    def acs_host(self) -> str:
+        """Host del ACS: lo que hay que abandonar para dar por resuelto."""
+        try:
+            return (urlsplit(self.acs_url).hostname or "").lower()
+        except ValueError:
+            return ""
 
 
 @dataclass(slots=True)
@@ -28,17 +38,26 @@ class OtpOutcome:
 
 
 class OtpSource(Protocol):
-    async def wait(self, timeout: float) -> str | None: ...
+    async def next_code(self, timeout: float) -> str | None: ...
+
+
+Publish = Callable[[asyncio.Future[str] | None], None]
 
 
 class ManualOtpSource:
-    """El código lo escribe el usuario en el chat."""
+    """El código lo escribe el usuario en el chat.
 
-    def __init__(self, future: asyncio.Future[str]) -> None:
-        self._future = future
+    Cada llamada a next_code abre un future nuevo y lo publica, así que un
+    reintento espera un código distinto en vez de releer el anterior.
+    """
 
-    async def wait(self, timeout: float) -> str | None:
+    def __init__(self, publish: Publish) -> None:
+        self._publish = publish
+
+    async def next_code(self, timeout: float) -> str | None:
+        future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        self._publish(future)
         try:
-            return await asyncio.wait_for(asyncio.shield(self._future), timeout)
+            return await asyncio.wait_for(asyncio.shield(future), timeout)
         except asyncio.TimeoutError:
             return None

@@ -33,5 +33,6 @@ testpaths = ["tests"]
 include = ["mictlybot*"]
 
 [tool.ruff.lint.per-file-ignores]
+"empaquetador_codigo.py" = ["E501", "I001", "UP009", "UP015"]
 "mictlybot/useragents.py" = ["E501"]
 "mictlybot/otp/*.py" = ["E501"]
