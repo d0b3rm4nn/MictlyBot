@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -57,11 +56,6 @@ _VISIBLE_TEXT_JS = """
   return out.join(" ").toLowerCase();
 }
 """
-
-
-def profile_for(root: Path, card_number: str) -> Path:
-    digest = hashlib.sha1(card_number.encode()).hexdigest()[:16]
-    return root / digest
 
 
 def _host(url: str) -> str:

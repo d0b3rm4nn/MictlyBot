@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from pathlib import Path
 
 from telegram.error import NetworkError, TimedOut
 from telegram.ext import (
@@ -27,6 +29,8 @@ from .handlers import (
     start,
     target_cmd,
 )
+from .otp.locks import ProfileLocks
+from .otp.profiles import prune as prune_profiles
 from .proxy import ProxyPool
 from .ratelimit import RateLimiter
 from .sqlite_cache import SQLiteCache
@@ -51,7 +55,8 @@ def build_application() -> Application:
         proxy_provider=pool.random,
     )
 
-    app = Application.builder().token(config.token).build()
+    # Con concurrencia, un /otp esperando OTP deja de bloquear /bin y /check.
+    app = Application.builder().token(config.token).concurrent_updates(16).build()
     app.bot_data["bin_client"] = bin_client
     app.bot_data["rate_limiter"] = RateLimiter(config.rate_limit_per_minute)
     app.bot_data["check_limiter"] = RateLimiter(config.check_rate_limit_per_minute)
@@ -66,6 +71,8 @@ def build_application() -> Application:
     app.bot_data["otp_headless"] = config.otp_headless
     app.bot_data["otp_platform"] = config.otp_platform
     app.bot_data["fivesim_token"] = config.fivesim_token
+    app.bot_data["otp_locks"] = ProfileLocks()
+    app.bot_data["otp_profiles_keep"] = config.otp_profiles_keep
     app.bot_data["otp_waiters"] = {}
 
     app.add_handler(CommandHandler("start", start))
@@ -96,7 +103,17 @@ def build_application() -> Application:
         await bin_client.aclose()
         cache.close()
 
-    app.post_init = register_commands
+    async def on_startup(application: Application) -> None:
+        await register_commands(application)
+        podados = await asyncio.to_thread(
+            prune_profiles,
+            Path(application.bot_data["otp_profile_dir"]),
+            application.bot_data["otp_profiles_keep"],
+        )
+        if podados:
+            logging.getLogger("mictlybot").info("Perfiles 3DS podados: %d", podados)
+
+    app.post_init = on_startup
     app.post_shutdown = post_shutdown
 
     return app

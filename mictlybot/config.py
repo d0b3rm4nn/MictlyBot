@@ -44,6 +44,7 @@ class Config:
     otp_headless: bool = True
     otp_user_agent: str = ""
     otp_platform: str = "Linux"
+    otp_profiles_keep: int = 50
     fivesim_token: str = ""
 
     # respaldo si targets.toml no existe
@@ -120,6 +121,7 @@ def load_config(*, require_token: bool = True) -> Config:
         otp_headless=_env_bool("OTP_HEADLESS", True),
         otp_user_agent=os.getenv("OTP_USER_AGENT", "").strip(),
         otp_platform=os.getenv("OTP_PLATFORM", "Linux").strip(),
+        otp_profiles_keep=_env_int("OTP_PROFILES_KEEP", 50),
         fivesim_token=os.getenv("FIVESIM_TOKEN", "").strip(),
         stripe_endpoint=os.getenv(
             "STRIPE_ENDPOINT", "https://api.stripe.com/v1/payment_methods"

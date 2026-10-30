@@ -400,6 +400,7 @@ async def otp_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             target=target,
             source_factory=lambda: source,
             proxy_pool=pool,
+            locks=context.bot_data["otp_locks"],
             bin_lookup=make_bin_lookup(bin_client) if bin_client else None,
             timeout=context.bot_data.get("http_timeout", 30.0),
             otp_timeout=context.bot_data.get("otp_timeout", 120.0),
