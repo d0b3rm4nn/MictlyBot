@@ -20,6 +20,20 @@ class OtpRun:
     outcome: OtpOutcome | None = None
 
 
+class PinnedProxy:
+    """Un proxy fijo para el check y el navegador.
+
+    check_card pide un proxy por petición; con esto el POST del PaymentMethod y
+    el ACS salen por la misma IP, que es lo que mira el 3DS.
+    """
+
+    def __init__(self, url: str) -> None:
+        self._url = url
+
+    def random(self) -> str:
+        return self._url
+
+
 async def check_then_solve(
     card: CardData,
     *,
@@ -31,19 +45,29 @@ async def check_then_solve(
     timeout: float = 30.0,
     otp_timeout: float = 120.0,
     profile_root: Path,
-    user_agent: str,
+    user_agent: str = "",
     headless: bool = True,
     platform: str = "Linux",
     lock_timeout: float = 90.0,
 ) -> OtpRun:
+    pinned = proxy_pool.random() if proxy_pool else None
+    proxy = PinnedProxy(pinned) if pinned else None
+
     check = await check_card(
         card,
         target=target,
         bin_lookup=bin_lookup,
-        proxy=proxy_pool,
+        proxy=proxy,
         timeout=timeout,
     )
-    challenge = find_challenge(200, check.raw) if check.raw else None
+    challenge = None
+    if check.raw:
+        challenge = find_challenge(
+            check.status,
+            check.raw,
+            livemode=target.is_live,
+            publishable_key=target.key if target.key.startswith("pk_") else "",
+        )
     if challenge is None:
         return OtpRun(check)
 
@@ -56,7 +80,7 @@ async def check_then_solve(
                 challenge,
                 source=source,
                 profile_dir=profile,
-                proxy_url=proxy_pool.random() if proxy_pool else None,
+                proxy_url=pinned,
                 headless=headless,
                 user_agent=user_agent,
                 platform=platform,

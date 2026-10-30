@@ -166,6 +166,7 @@ class CheckResult:
     card_type: str = ""
     prepaid: bool = False
     raw: str = ""
+    status: int = 0
     ms: int = 0
     target: str = ""
     attempts: int = 1
@@ -334,6 +335,7 @@ async def check_card(
                 kind="dead",
                 label="CLAVE REVOCADA",
                 raw=raw,
+                status=status,
                 ms=int((time.perf_counter() - started) * 1000),
                 target=target.name,
                 attempts=attempts,
@@ -350,6 +352,7 @@ async def check_card(
         card_type=bin_info.card_type if bin_info else "",
         prepaid=bool(bin_info.prepaid) if bin_info else False,
         raw=raw,
+        status=status,
         ms=int((time.perf_counter() - started) * 1000),
         target=target.name,
         attempts=attempts,

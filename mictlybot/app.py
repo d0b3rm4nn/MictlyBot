@@ -67,7 +67,7 @@ def build_application() -> Application:
     app.bot_data["otp_mode"] = config.otp_mode
     app.bot_data["otp_timeout"] = config.otp_timeout_seconds
     app.bot_data["otp_profile_dir"] = config.otp_profile_dir
-    app.bot_data["otp_user_agent"] = config.otp_user_agent or config.user_agent
+    app.bot_data["otp_user_agent"] = config.otp_user_agent
     app.bot_data["otp_headless"] = config.otp_headless
     app.bot_data["otp_platform"] = config.otp_platform
     app.bot_data["fivesim_token"] = config.fivesim_token
@@ -88,7 +88,12 @@ def build_application() -> Application:
     app.add_handler(MessageHandler(filters.Regex(r"^\.luhn\s+"), luhn_checker))
     app.add_handler(MessageHandler(filters.Regex(r"^\.check\s+"), check_cmd))
     app.add_handler(MessageHandler(filters.Regex(r"^\.otp\s+"), otp_cmd))
-    app.add_handler(MessageHandler(filters.Regex(r"^\d{4,8}$"), otp_code_catcher))
+    app.add_handler(
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND & filters.Regex(r"^\d{4,8}$"),
+            otp_code_catcher,
+        )
+    )
 
     async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         err = context.error

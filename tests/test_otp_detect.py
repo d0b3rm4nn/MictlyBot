@@ -24,3 +24,20 @@ def test_sdk_2():
 
 def test_402_sin_action_no_es_challenge():
     assert find_challenge(402, '{"error": {"code": "authentication_required"}}') is None
+
+
+def test_sdk_en_modo_test_usa_livemode_false():
+    raw = json.dumps(
+        {"next_action": {"use_stripe_sdk": {"three_d_secure_2_source": "tdsrc_1"}}}
+    )
+    challenge = find_challenge(402, raw, livemode=False)
+    assert "livemode=false" in challenge.acs_url
+    assert challenge.livemode is False
+
+
+def test_sdk_con_clave_publica_la_incluye():
+    raw = json.dumps(
+        {"next_action": {"use_stripe_sdk": {"three_d_secure_2_source": "tdsrc_1"}}}
+    )
+    challenge = find_challenge(402, raw, publishable_key="pk_live_x")
+    assert "publishable_key=pk_live_x" in challenge.acs_url

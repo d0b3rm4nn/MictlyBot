@@ -8,6 +8,8 @@ import os
 import shutil
 from pathlib import Path
 
+from ..useragents import random_ua
+
 NAME_LEN = 16
 _HEX = frozenset("0123456789abcdef")
 
@@ -15,6 +17,19 @@ _HEX = frozenset("0123456789abcdef")
 def profile_for(root: Path, card_number: str) -> Path:
     digest = hashlib.sha1(card_number.encode()).hexdigest()[:NAME_LEN]
     return root / digest
+
+
+def user_agent_for(profile: Path) -> str:
+    """UA estable por perfil: cambiarlo entre corridas delata el perfil."""
+    marker = profile / ".ua"
+    with contextlib.suppress(OSError):
+        existing = marker.read_text(encoding="utf-8").strip()
+        if existing:
+            return existing
+    agent = random_ua()
+    with contextlib.suppress(OSError):
+        marker.write_text(agent, encoding="utf-8")
+    return agent
 
 
 def touch_profile(path: Path) -> None:

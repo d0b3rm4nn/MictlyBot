@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -10,6 +11,7 @@ from urllib.parse import urlsplit
 
 from .models import Challenge, OtpOutcome, OtpSource
 from .parsers import find_otp_input, submit
+from .profiles import user_agent_for
 
 DONE_TEXT = (
     "authentication complete",
@@ -125,7 +127,7 @@ async def solve(
     profile_dir: Path,
     proxy_url: str | None,
     headless: bool = True,
-    user_agent: str,
+    user_agent: str = "",
     platform: str = "Linux",
     locale: str = "es-MX",
     timezone_id: str = "America/Mexico_City",
@@ -138,6 +140,8 @@ async def solve(
 
     await asyncio.to_thread(profile_dir.mkdir, parents=True, exist_ok=True)
     acs_host = challenge.acs_host
+    if not user_agent:
+        user_agent = await asyncio.to_thread(user_agent_for, profile_dir)
 
     async with async_playwright() as pw:
         context = await pw.chromium.launch_persistent_context(
@@ -155,6 +159,11 @@ async def solve(
             ],
         )
         try:
+            await context.add_init_script(
+                "Object.defineProperty(navigator, 'platform', {get: () => "
+                + json.dumps(platform)
+                + "});"
+            )
             page = context.pages[0] if context.pages else await context.new_page()
             await page.goto(
                 challenge.acs_url, wait_until="domcontentloaded", timeout=45_000

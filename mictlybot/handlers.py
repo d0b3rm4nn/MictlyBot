@@ -388,7 +388,18 @@ async def otp_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     fivesim: FiveSimOtpSource | None = None
     source: OtpSource
     if mode == "fivesim" and context.bot_data.get("fivesim_token"):
-        fivesim = FiveSimOtpSource(context.bot_data["fivesim_token"])
+
+        async def avisar_numero(numero: str) -> None:
+            await update.message.reply_text(
+                f"📱 Número 5sim: `{numero}`\n"
+                "_Espero el SMS ahí. Si la tarjeta tiene otro número "
+                "registrado, cambia a `OTP_MODE=manual`._",
+                parse_mode="Markdown",
+            )
+
+        fivesim = FiveSimOtpSource(
+            context.bot_data["fivesim_token"], on_number=avisar_numero
+        )
         source = fivesim
     else:
         source = ManualOtpSource(publish)

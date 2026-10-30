@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
 import httpx
@@ -31,8 +32,15 @@ class FiveSimOtpSource:
     reintento necesita un número nuevo, no el mismo ya gastado.
     """
 
-    def __init__(self, token: str, country: str = "mexico", product: str = "any") -> None:
+    def __init__(
+        self,
+        token: str,
+        country: str = "mexico",
+        product: str = "any",
+        on_number: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
         self._token = token
+        self._on_number = on_number
         self._country = country
         self._product = product
         self._order_id: int | None = None
@@ -46,7 +54,12 @@ class FiveSimOtpSource:
         try:
             response = await client.get(f"{FIVESIM}{path}", headers=self._headers)
             response.raise_for_status()
-            self._order_id = int(response.json()["id"])
+            payload = response.json()
+            self._order_id = int(payload["id"])
+            numero = str(payload.get("phone") or "")
+            if numero and self._on_number is not None:
+                with suppress(Exception):
+                    await self._on_number(numero)
         except (httpx.HTTPError, ValueError, KeyError):
             return None
         return self._order_id
