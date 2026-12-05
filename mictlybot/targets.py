@@ -18,7 +18,21 @@ except ModuleNotFoundError:  # Python 3.10
 from .config import Config, resolve_path
 
 Auth = Literal["bearer", "basic", "key", "none"]
-Mode = Literal["stripe", "form"]
+Mode = Literal[
+    "stripe",
+    "str3ds",
+    "form",
+    "mercadopago",
+    "amazon",
+    "adyen",
+    "braintree",
+    "conekta",
+    "openpay",
+    "gpay",
+    "paypal",
+    "shopify",
+    "woocommerce",
+]
 
 DEFAULT_ENDPOINT = "https://api.stripe.com/v1/payment_methods"
 
@@ -56,26 +70,29 @@ class KeyRing:
     _index: int = 0
     _dead: set[str] = field(default_factory=set)
 
+    def _vivas(self) -> list[str]:
+        # Las claves vacías cuentan: `auth="none"` usa una sola, vacía.
+        return [k for k in self.keys if k not in self._dead]
+
     def current(self) -> str | None:
-        alive = [k for k in self.keys if k and k not in self._dead]
-        if not alive:
+        vivas = self._vivas()
+        if not vivas:
             return None
-        return alive[self._index % len(alive)]
+        return vivas[self._index % len(vivas)]
 
     def mark_dead(self, key: str) -> None:
         if key:
             self._dead.add(key)
 
     def rotate(self) -> bool:
-        alive = [k for k in self.keys if k and k not in self._dead]
-        if len(alive) < 2:
+        if len(self._vivas()) < 2:
             return False
         self._index += 1
         return True
 
     @property
     def alive(self) -> int:
-        return len([k for k in self.keys if k and k not in self._dead])
+        return len(self._vivas())
 
 
 @dataclass(slots=True, frozen=True)
@@ -97,7 +114,8 @@ class Target:
 
     @property
     def has_key(self) -> bool:
-        return bool(self.key)
+        # Los gates con `auth = "none"` se autentican por cookies, no por clave.
+        return bool(self.key) or self.auth == "none"
 
     @property
     def is_live(self) -> bool:

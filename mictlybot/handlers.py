@@ -21,6 +21,7 @@ from .bincheck import (
 from .cardcheck import CardData, RateLimited, make_bin_lookup
 from .cardcheck import check_card as check_stripe
 from .formatter import format_bin, format_check, format_targets
+from .gates import registry as gates
 from .luhn import check_card
 from .otp.models import ManualOtpSource, OtpSource
 from .otp.runner import check_then_solve
@@ -37,20 +38,26 @@ USAGE = (
 
 USAGE_CHECK = (
     "**Uso:** `/check 4571736012345678|12|2028|123 [target]`\n"
-    "El target es opcional; si lo omites se usa el perfil por defecto."
+    "El target es opcional; si lo omites se usa el perfil por defecto.\n"
+    "Añade `+` al target para cobrar de verdad (gasta comisión)."
 )
 
 HELP = (
     "🤖 **MictlyBot** — metadatos de BIN y chequeo de tarjetas.\n\n"
     "Comandos:\n"
-    "`/bin <6-8 dígitos>` — busca banco, país, marca y tipo\n"
+    "`/bin <6-8 dígitos> [gate]` — busca banco, país, marca y tipo\n"
     "`/luhn <número>` — valida el dígito de control\n"
-    "`/check <cc|mm|aa|cvv> [target]` — prueba la tarjeta contra Stripe\n"
+    "`/str1 <cc|mm|aa|cvv>` — prueba en Stripe /v1\n"
+    "`/mp <cc|mm|aa|cvv>` — tokeniza en MercadoPago; `/mp+` cobra 5 MXN\n"
     "`/otp <cc|mm|aa|cvv> [target]` — abre el 3DS y pide el OTP\n"
     "`/target` — lista los perfiles configurados\n"
+    "`/gate` — explica los gates y sus costos\n"
     "`/start` — mensaje de bienvenida\n"
     "`/help` — esta ayuda\n\n"
-    "_Atajos sin slash: `.bin`, `.luhn`, `.check`, `.otp`_\n\n"
+    "_Atajos sin slash: `.bin`, `.luhn`, `.str1`, `.mp`, `.ady`, `.bra`, "
+    "`.conek`, `.openp`, `.otp`_\n\n"
+    "_`/bin 123456 mp` consulta el BIN y además lo prueba en ese gate con una "
+    "tarjeta inventada, sin gastar la tuya._\n\n"
     "_`/luhn` solo comprueba el dígito de control. `/check` sí envía el número "
     "completo, así que ese no lo puedes sacar de la caché._"
 )
@@ -109,17 +116,26 @@ async def bin_checker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await update.message.reply_text("❌ " + USAGE, parse_mode="Markdown")
         return
 
+    # Segundo argumento opcional: un gate donde validar además del lookup.
+    gate = None
+    if len(parts) > 2:
+        gate = gates.find(parts[2].lstrip("/").rstrip("+").lower())
+    cobrar = len(parts) > 2 and parts[2].endswith("+")
+
     try:
         bin_number = normalize_bin(parts[1])
     except ValueError:
         await update.message.reply_text(
-            "❌ Necesito entre 6 y 8 dígitos. Ejemplo: `/bin 123456`",
+            "❌ Necesito entre 6 y 8 dígitos. Ejemplo: `/bin 123456`\n"
+            "_Opcional: `/bin 123456 mp` lo valida además en ese gate._",
             parse_mode="Markdown",
         )
         return
 
     waiting = await update.message.reply_text(
-        f"📡 Consultando en **BinCheck** para: `{bin_number}`...",
+        f"📡 Consultando `{bin_number}`"
+        + (f" y probando en `{gate.command}`" if gate else "")
+        + "...",
         parse_mode="Markdown",
     )
 
@@ -136,7 +152,50 @@ async def bin_checker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         log.exception("Fallo inesperado en lookup de %s", bin_number)
         text = "⚠️ Error interno. Inténtalo más tarde."
 
+    if gate:
+        text += await _probar_en_gate(context, bin_number, gate, cobrar)
+
     await waiting.edit_text(text, parse_mode="Markdown")
+
+
+async def _probar_en_gate(
+    context: ContextTypes.DEFAULT_TYPE,
+    bin_number: str,
+    gate: gates.GateCommand,
+    cobrar: bool,
+) -> str:
+    """Inventa una tarjeta Luhn-válida del BIN y la pasa por el gate."""
+    from .luhn import check_digit
+    from .scheme import cvv_length, pan_length
+
+    registry: TargetRegistry = context.bot_data["targets"]
+    try:
+        target = registry.get(gate.target)
+    except TargetError as exc:
+        return f"\n\n🎯 `{gate.command}`: {exc}"
+
+    largo = pan_length(bin_number)
+    cuerpo = bin_number.ljust(largo - 1, "0")[: largo - 1]
+    raw = f"{cuerpo}{check_digit(cuerpo)}|12|2030|" + "0" * cvv_length(bin_number)
+
+    try:
+        resultado = await check_stripe(
+            CardData.parse(raw),
+            target=target,
+            proxy=context.bot_data["proxy_pool"],
+            timeout=context.bot_data["http_timeout"],
+            use_identity=True,
+            level="charge" if cobrar else None,
+        )
+    except Exception as exc:
+        log.exception("Fallo probando BIN %s en %s", bin_number, gate.command)
+        return f"\n\n🎯 `{gate.command}`: ⚠️ {exc}"
+
+    icono = {"success": "✅", "info": "🟢", "danger": "❌"}.get(resultado.kind, "❓")
+    return (
+        f"\n\n{icono} `{gate.command}`: **{resultado.label}**"
+        f" · {resultado.ms} ms"
+    )
 
 
 def _mensaje_429(exc: BinRateLimited) -> str:
@@ -162,11 +221,26 @@ async def check_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     parts = (update.message.text or "").split()
+    # El comando fija el gate: /mp, /str1... El «+`» pide cobrar de verdad.
+    verbo = parts[0].lstrip("/.").lower()
+    cobrar = verbo.endswith("+")
+    fijado = gates.find(verbo.rstrip("+"))
     if len(parts) < 2:
-        await update.message.reply_text("❌ " + USAGE_CHECK, parse_mode="Markdown")
+        if fijado is None:
+            await update.message.reply_text("❌ " + USAGE_CHECK, parse_mode="Markdown")
+            return
+        await update.message.reply_text(
+            f"**Uso:** `/{fijado.command} <cc|mm|aa|cvv>`\n\n"
+            f"{fijado.title} — {fijado.note or 'con costo'}",
+            parse_mode="Markdown",
+        )
         return
 
-    target_name = parts[2] if len(parts) > 2 else None
+    target_name = fijado.target if fijado else (parts[2] if len(parts) > 2 else None)
+    level = "charge" if cobrar else None
+    if target_name and target_name.endswith("+"):
+        target_name = target_name[:-1]
+        level = "charge"
 
     try:
         card = CardData.parse(parts[1])
@@ -190,7 +264,8 @@ async def check_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     waiting = await update.message.reply_text(
-        f"📡 Probando `{card.masked}` en `{target.name}`...",
+        f"📡 Probando `{card.masked}` en `{target.name}`"
+        + (" (cobrando)" if level == "charge" else "") + "...",
         parse_mode="Markdown",
     )
 
@@ -201,6 +276,7 @@ async def check_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             bin_lookup=make_bin_lookup(bin_client),
             proxy=pool,
             timeout=timeout,
+            level=level,
         )
         text = format_check(card, result, footer)
     except Exception:
@@ -216,6 +292,34 @@ async def target_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await update.message.reply_text(
         format_targets(registry, footer), parse_mode="Markdown"
     )
+
+
+GATE_HELP = (
+    "🧪 **Gates disponibles**\n\n"
+    "Cada gate es un comando propio:\n\n"
+    "• `/str1 <cc>` — Stripe `/v1/payment_methods` con el número crudo. Una "
+    "llamada, sin costo.\n"
+    "• `/mp <cc>` — MercadoPago. Tokeniza **sin comisión**, pero eso no prueba "
+    "que la tarjeta esté viva: solo valida forma.\n"
+    "• `/mp+ <cc>` — igual, pero cobra 5 MXN sin capturar (~4.84 de comisión) y "
+    "sí hay veredicto del emisor.\n"
+    "• `/amzmx` `/amzeu` `/amzes` — alta en el wallet de Amazon MX/US/ES. "
+    "Exigen cookie jar (`python -m mictlybot.cookies`); sin él dan `SIN SESION`.\n\n"
+    "• `/ady` `/bra` `/conek` `/openp` — Adyen, Braintree, Conekta y OpenPay. "
+    "Solo tokenizan. Sin llaves dan `SIN CREDENCIALES`.\n\n"
+    "• `/gpay <cc>` — alta en la wallet de Google. Navegador + sesión de Google; "
+    "sin ella da `SIN SESION`.\n\n"
+    "`/bin <prefijo> <gate>` consulta el BIN y lo prueba además en ese gate con "
+    "una tarjeta Luhn-válida inventada. Añade `+` al gate para cobrar.\n\n"
+    "`/str2` está pendiente: el `/v2` de Stripe **no** acepta PaymentMethods.\n\n"
+    "_Con la cuenta en NEWBIE el antifraude responde `HIGH RISK` casi siempre: "
+    "es el gate, no la tarjeta._"
+)
+
+
+async def gate_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    footer: str = context.bot_data["footer"]
+    await update.message.reply_text(GATE_HELP + footer, parse_mode="Markdown")
 
 
 def _bin_prefix(template: str) -> str | None:

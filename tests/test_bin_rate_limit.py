@@ -11,7 +11,9 @@ from mictlybot.bincheck import BinNotFound, BinRateLimited
 from mictlybot.cardcheck import RATE_LIMITED, CardData, check_card, make_bin_lookup
 
 CARD = CardData.parse("4242424242424242|12|2028|123")
-TARGET = SimpleNamespace(name="fake", keys=["k"], has_key=True)
+TARGET = SimpleNamespace(
+    name="fake", keys=["k"], has_key=True, mode="stripe", extra={}
+)
 
 
 class ClienteFalso:

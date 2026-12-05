@@ -16,11 +16,16 @@ from telegram.ext import (
 )
 
 from .bincheck import BinCheckClient
+from .binlist import BinListClient
+from .binsource import BinSourceChain
+from .cache import TTLCache
 from .commands import register_commands
 from .config import load_config
+from .gates import registry as gates
 from .handlers import (
     bin_checker,
     check_cmd,
+    gate_cmd,
     gen_cmd,
     help_cmd,
     luhn_checker,
@@ -49,10 +54,22 @@ def build_application() -> Application:
 
     cache = SQLiteCache(config.cache_db_path, config.cache_ttl_seconds)
     pool = ProxyPool(config.proxy_file, config.use_proxy)
-    bin_client = BinCheckClient(
-        cache=cache,
-        user_agent=config.user_agent,
-        proxy_provider=pool.random,
+    # BinCheck primero por su cuota; binlist de respaldo si falta clave o se
+    # agota el plan. La caché SQLite es compartida, así que un acierto de
+    # binlist también queda servido.
+    bin_client = BinSourceChain(
+        [
+            BinCheckClient(
+                cache=cache,
+                user_agent=config.user_agent,
+                proxy_provider=pool.random,
+            ),
+            BinListClient(
+                cache=TTLCache(config.cache_ttl_seconds),
+                user_agent=config.user_agent,
+                proxy_provider=pool.random,
+            ),
+        ]
     )
 
     # Con concurrencia, un /otp esperando OTP deja de bloquear /bin y /check.
@@ -81,13 +98,20 @@ def build_application() -> Application:
     app.add_handler(CommandHandler("gen", gen_cmd))
     app.add_handler(CommandHandler("luhn", luhn_checker))
     app.add_handler(CommandHandler("check", check_cmd))
+    for gate in gates.GATE_COMMANDS:
+        app.add_handler(CommandHandler(gate.command, check_cmd))
     app.add_handler(CommandHandler("target", target_cmd))
+    app.add_handler(CommandHandler("gate", gate_cmd))
     app.add_handler(CommandHandler("otp", otp_cmd))
     app.add_handler(MessageHandler(filters.Regex(r"^\.bin\s+"), bin_checker))
     app.add_handler(MessageHandler(filters.Regex(r"^\.gen\s+"), gen_cmd))
     app.add_handler(MessageHandler(filters.Regex(r"^\.luhn\s+"), luhn_checker))
     app.add_handler(MessageHandler(filters.Regex(r"^\.check\s+"), check_cmd))
+    for gate in gates.GATE_COMMANDS:
+        patron = rf"^\.{gate.command}\+?\s+"
+        app.add_handler(MessageHandler(filters.Regex(patron), check_cmd))
     app.add_handler(MessageHandler(filters.Regex(r"^\.otp\s+"), otp_cmd))
+    app.add_handler(MessageHandler(filters.Regex(r"^\.gate$"), gate_cmd))
     app.add_handler(
         MessageHandler(
             filters.TEXT & ~filters.COMMAND & filters.Regex(r"^\d{4,8}$"),

@@ -18,3 +18,5 @@ bins_cache.db
 
 contexto_proyecto.md
 profiles/
+# cookie jars de sesión (Amazon, Google): llevan tokens vivos
+cookies_*.txt

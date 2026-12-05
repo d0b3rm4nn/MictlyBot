@@ -1,0 +1,11 @@
+<frozen runpy>:130: RuntimeWarning: 'mictlybot.cardcheck' found in sys.modules after import of package 'mictlybot', but prior to execution of 'mictlybot.cardcheck'; this may result in unpredictable behaviour
+[TOKENIZADA                  ] 4217470207880614|09|2038|725 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1403 ms)
+[TOKENIZADA                  ] 4217470207885951|02|2034|420 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1563 ms)
+[TOKENIZADA                  ] 4217470207887759|06|2038|695 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1504 ms)
+[TOKENIZADA                  ] 4217470207889722|12|2026|682 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1404 ms)
+[TOKENIZADA                  ] 4217470207883428|11|2026|886 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1504 ms)
+[TOKENIZADA                  ] 4217470207886983|09|2040|295 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1359 ms)
+[TOKENIZADA                  ] 4217470207883782|09|2035|330 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1365 ms)
+[TOKENIZADA                  ] 4217470207882842|05|2032|269 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1268 ms)
+[TOKENIZADA                  ] 4217470207882057|07|2035|877 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1258 ms)
+[TOKENIZADA                  ] 4217470207880267|04|2036|359 -> COMPROPAGO S.A. DE C.V., I.F.P.E. [Mexico] (1191 ms)

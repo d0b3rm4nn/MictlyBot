@@ -12,6 +12,7 @@ COMMANDS: tuple[tuple[str, str], ...] = (
     ("check", "Prueba una tarjeta contra Stripe"),
     ("otp", "Abre el challenge 3DS y pide el OTP"),
     ("target", "Lista los perfiles configurados"),
+    ("gate", "Gates disponibles y su costo"),
     ("start", "Mensaje de bienvenida"),
     ("help", "Ver la ayuda"),
 )

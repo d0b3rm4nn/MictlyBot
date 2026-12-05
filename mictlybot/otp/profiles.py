@@ -15,7 +15,10 @@ _HEX = frozenset("0123456789abcdef")
 
 
 def profile_for(root: Path, card_number: str) -> Path:
-    digest = hashlib.sha1(card_number.encode()).hexdigest()[:NAME_LEN]
+    # SHA256 y no SHA1: aqui solo dispersa el PAN para nombrar el directorio,
+    # pero no hay razon para usar un algoritmo con colisiones conocidas.
+    # Efecto: los perfiles creados antes quedan huerfanos y la poda los borra.
+    digest = hashlib.sha256(card_number.encode()).hexdigest()[:NAME_LEN]
     return root / digest
 
 
