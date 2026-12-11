@@ -511,7 +511,7 @@ EXACTO, EXACTO JUSTO ESO TE IBA A PEDIR Y JUSTO CON ESAS 2 PASARELAS DE PAGO ERE
 
 
 Copiar
-APP_USR-5174686821109264-082815-7e794d2889ee9a54b53ae462496cc283-1825829466
+APP_USR-0000000000000000-000000-000000000000000000000000000000-000000000
 📄
 cardcheck.txt
 
@@ -545,7 +545,7 @@ referer = "https://checkout.stripe.com/"
 endpoint = "https://api.mercadopago.com/v1/payment_methods"
 auth = "bearer"
 has_key = true
-keys = ["APP_USR-5174686821109264-082815-7e794d2889ee9a54b53ae462496cc283-1825829466"] # Tu token de producción
+keys = ["APP_USR-0000000000000000-000000-000000000000000000000000000000-000000000"] # Tu token de producción
 fields = { type = "object", number = "card_number", exp_month = "expiration_month", exp_year = "expiration_year", cvc = "security_code" }
 extra = {}
 origin = "https://www.mercadopago.com"

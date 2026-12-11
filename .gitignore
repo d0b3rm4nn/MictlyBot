@@ -22,3 +22,6 @@ profiles/
 cookies_*.txt
 # SetupIntent cacheado de Venice: lleva un client_secret de Stripe
 cookies_*.secret
+
+# Copias de respaldo del arbol: llevan tokens vivos
+.otp-backup-*/
