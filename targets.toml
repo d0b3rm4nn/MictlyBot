@@ -8,7 +8,7 @@ default = "cinemex"
 mode     = "stripe"
 endpoint = "https://api.stripe.com/v1/payment_methods"
 auth     = "key"
-keys     = ["pk_live_51MP7sNLQy13nsb0kVTcpm8l2793ac466HHGgsxp3L5vW4FjbMuyfWr37coGtwiseedFA3hc5zVkrc2um6Tok1iuz00fixafMCK"]
+keys     = ["${CINEMEX_PK}"]
 origin   = "https://cinemex.com"
 referer  = "https://cinemex.com/"
 
@@ -19,7 +19,7 @@ referer  = "https://cinemex.com/"
 [targets.str3ds]
 mode     = "str3ds"
 auth     = "key"
-keys     = ["pk_live_51MP7sNLQy13nsb0kVTcpm8l2793ac466HHGgsxp3L5vW4FjbMuyfWr37coGtwiseedFA3hc5zVkrc2um6Tok1iuz00fixafMCK"]
+keys     = ["${STR3DS_PK}"]
 origin   = "https://cinemex.com"
 referer  = "https://cinemex.com/"
 extra    = { return_url = "https://cinemex.com/", secret_key = "", amount = "1000", currency = "mxn", level = "tokenize" }
@@ -34,7 +34,7 @@ extra    = { return_url = "https://cinemex.com/", secret_key = "", amount = "100
 mode     = "mercadopago"
 endpoint = "https://api.mercadopago.com/v1/payments"
 auth     = "bearer"
-keys     = ["APP_USR-5174686821109264-082815-7e794d2889ee9a54b53ae462496cc283-1825829466"]
+keys     = ["${MP_ACCESS_TOKEN}"]
 origin   = "https://territorioremoto.com"
 referer  = "https://territorioremoto.com/"
 extra    = { amount = "5", level = "tokenize" }
@@ -105,11 +105,11 @@ auth     = "none"
 origin   = "https://panel.conekta.com"
 referer  = "https://panel.conekta.com/"
 keys     = [
-  "key_QsQPWRy3gryhewR14QxXfxw",
-  "key_dsM45nxJazKs1besLxyvzfA",
-  "key_AvfzXepK4qeMJYDrkFUB8ug",
-  "key_RWrZ5k2RKojPRzeiVvfHrfg",
-  "key_BpJTHRJzPjMhd183LrnKVzg",
+  "${CONEKTA_KEY_1}",
+  "${CONEKTA_KEY_2}",
+  "${CONEKTA_KEY_3}",
+  "${CONEKTA_KEY_4}",
+  "${CONEKTA_KEY_5}",
 ]
 
 # OpenPay. `endpoint` lleva {merchant_id}. Llave `sk_` + merchant_id.
@@ -187,3 +187,14 @@ auth     = "none"
 origin   = "https://bong.mx"
 referer  = "https://bong.mx/"
 extra    = { store_url = "bong.mx", gateway = "woo-mercado-pago-basic", product_id = "6055", state = "QT" }
+
+[targets.venice]
+mode     = "venice"
+endpoint = "https://api.venice.ai/api/app/user/billing/subscription/stripe/setup_intents"
+auth     = "none"
+origin   = "https://venice.ai"
+referer  = "https://venice.ai/es/chat/agent"
+# Necesita sesion de venice.ai (cookie) + publishable key de Stripe.
+# La pk sale del trafico del modal de compra; no esta en los bundles.
+# La API key VENICE_INFERENCE_KEY_* NO sirve aqui: api/app/* da 403 con Bearer.
+extra    = { cookies = "cookies_vnc.txt", stripe_pk = "${VENICE_STRIPE_PK}" }

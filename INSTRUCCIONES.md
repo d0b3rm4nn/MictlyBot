@@ -383,6 +383,35 @@ si los confundes, el gate rota una credencial que estaba sana.
 - El `client_secret` cacheado caduca solo, pero no lo publiques.
 - Los logs no imprimen el token de Telegram.
 
+### 11.1 Dónde viven las credenciales
+
+`targets.toml` está versionado y **no lleva secretos**. Las llaves viven en
+`.env` (modo 600) y el perfil solo nombra la variable:
+
+```toml
+[targets.conekta]
+keys = ["${CONEKTA_KEY_1}", "${CONEKTA_KEY_2}"]
+```
+
+La sustitución ocurre al cargar el archivo (`_expandir` en `targets.py`). Si la
+variable no existe, el valor queda vacío y el gate responde `SIN CREDENCIALES`
+en vez de mandar una cadena literal a la pasarela.
+
+| Perfil | Variables |
+|---|---|
+| `cinemex`, `str3ds` | `CINEMEX_PK`, `STR3DS_PK` (+ `STR3DS_SK` opcional) |
+| `territorio` | `MP_ACCESS_TOKEN` |
+| `conekta` | `CONEKTA_KEY_1` … `CONEKTA_KEY_5` |
+| `venice` | `VENICE_STRIPE_PK` |
+| `braintree` | `BRAINTREE_PUBLIC_KEY`, `BRAINTREE_PRIVATE_KEY` |
+| `openpay` | `OPENPAY_API_KEY` |
+| `paypal` | `PAYPAL_CLIENT_SECRET` |
+| `shopify` | `SHOPIFY_ACCESS_TOKEN` |
+
+Para añadir una: pega la llave en `.env` y referencia `${NOMBRE}` en el perfil.
+No la escribas en `targets.toml`, aunque sea una `pk_`: el archivo está en el
+repositorio.
+
 ---
 
 ## 12. Pendientes conocidos

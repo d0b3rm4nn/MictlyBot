@@ -5,6 +5,8 @@ Los perfiles viven en targets.toml, así cambiar de sitio no toca código.
 
 from __future__ import annotations
 
+import os
+import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +38,21 @@ Mode = Literal[
 ]
 
 DEFAULT_ENDPOINT = "https://api.stripe.com/v1/payment_methods"
+
+# `keys = ["${CONEKTA_KEY_1}"]`: el perfil versionado no lleva el secreto, solo
+# el nombre de la variable que lo tiene en `.env`.
+_VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expandir(valor):
+    """Sustituye `${VAR}` por el valor de entorno. Variable ausente -> `""`."""
+    if isinstance(valor, str):
+        return _VARIABLE.sub(lambda m: os.environ.get(m.group(1), ""), valor)
+    if isinstance(valor, list):
+        return [_expandir(item) for item in valor]
+    if isinstance(valor, dict):
+        return {clave: _expandir(item) for clave, item in valor.items()}
+    return valor
 
 STRIPE_FIELDS: dict[str, str] = {
     "type": "type",
@@ -155,7 +172,9 @@ class TargetRegistry:
             if mtime == self._mtime:
                 return self._data
             with self._path.open("rb") as handle:
-                self._data = tomllib.load(handle)
+                # La expansion va al cargar, no al leer: `.env` ya esta en el
+                # entorno y asi `get()` devuelve el perfil completo.
+                self._data = _expandir(tomllib.load(handle))
             self._mtime = mtime
             return self._data
 
