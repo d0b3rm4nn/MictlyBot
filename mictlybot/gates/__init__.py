@@ -33,6 +33,7 @@ from . import (
     paypal,
     shopify,
     str3ds,
+    venice,
     woocommerce,
 )
 
@@ -47,6 +48,7 @@ GATES = {
     "paypal": paypal,
     "shopify": shopify,
     "str3ds": str3ds,
+    "venice": venice,
     "woocommerce": woocommerce,
 }
 
@@ -62,5 +64,6 @@ __all__ = [
     "paypal",
     "shopify",
     "str3ds",
+    "venice",
     "woocommerce",
 ]

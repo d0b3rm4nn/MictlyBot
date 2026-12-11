@@ -20,3 +20,5 @@ contexto_proyecto.md
 profiles/
 # cookie jars de sesión (Amazon, Google): llevan tokens vivos
 cookies_*.txt
+# SetupIntent cacheado de Venice: lleva un client_secret de Stripe
+cookies_*.secret

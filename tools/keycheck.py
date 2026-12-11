@@ -9,6 +9,7 @@ Uso:
     python -m tools.keycheck adyen --api-key AQE... --merchant CuentaECOM
     python -m tools.keycheck conekta
     python -m tools.keycheck braintree --public pub --private priv
+    python -m tools.keycheck venice --keys key_a,key_b
 """
 
 from __future__ import annotations
@@ -68,6 +69,23 @@ def probar_openpay(cliente: httpx.Client, merchant: str, llaves: list[str]) -> i
         if r.status_code in (200, 201):
             vivas += 1
         print(f"  {llave[:18]}…  {r.status_code} {estado}  {_resumen(r)}")
+    return vivas
+
+
+def probar_venice(cliente: httpx.Client, llaves: list[str]) -> int:
+    """Venice.ai: API keys de un proveedor de LLM, no tarjetas.
+
+    Reutiliza `mictlybot.venice` en vez de duplicar el flujo: rate_limits para
+    validar, api_keys y billing solo si la key resulta ser ADMIN.
+    """
+    from mictlybot import venice
+
+    vivas = 0
+    for llave in llaves:
+        resultado = venice.check_venice_key(llave, cliente)
+        if resultado.get("status") == "valid":
+            vivas += 1
+        print(f"  {llave[:18]}…  {venice.resume(resultado)}")
     return vivas
 
 
@@ -170,7 +188,10 @@ def _llaves_del_perfil(perfil: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="keycheck")
-    parser.add_argument("pasarela", choices=["openpay", "adyen", "braintree", "conekta"])
+    parser.add_argument(
+        "pasarela",
+        choices=["openpay", "adyen", "braintree", "conekta", "venice"],
+    )
     parser.add_argument(
         "--merchant", help="merchant_id (openpay) o merchantAccount (adyen)"
     )
@@ -183,6 +204,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     with httpx.Client(timeout=25.0) as cliente:
+        if args.pasarela == "venice":
+            llaves = [k.strip() for k in (args.keys or "").split(",") if k.strip()]
+            if not llaves:
+                print("Falta --keys con las API keys de Venice.", file=sys.stderr)
+                return 2
+            print(f"Venice.ai · {len(llaves)} key(s)")
+            vivas = probar_venice(cliente, llaves)
+            print(f"\n{vivas} de {len(llaves)} vivas")
+            return 0 if vivas else 1
+
         if args.pasarela == "openpay":
             if not args.merchant:
                 print(

@@ -101,9 +101,7 @@ def test_el_cobro_omite_payment_method_id(monkeypatch):
         async def __aexit__(self, *_exc):
             return False
 
-    monkeypatch.setattr(
-        mercadopago.httpx, "AsyncClient", lambda **_kw: Cliente()
-    )
+    monkeypatch.setattr(mercadopago.httpx, "AsyncClient", lambda **_kw: Cliente())
     asyncio.run(mercadopago.attempt(CARD, {}, _target(), "t", None, 30.0))
 
     assert "payment_method_id" not in enviado
@@ -165,9 +163,7 @@ def test_nivel_por_defecto_sale_del_perfil(monkeypatch):
 
     monkeypatch.setattr(cardcheck.mercadopago, "attempt", fake_attempt)
     asyncio.run(
-        cardcheck.check_card(
-            CARD, target=_target(level="tokenize"), use_identity=False
-        )
+        cardcheck.check_card(CARD, target=_target(level="tokenize"), use_identity=False)
     )
     assert visto["level"] == "tokenize"
 
@@ -252,7 +248,7 @@ def test_despacho_usa_el_gate_mp(monkeypatch):
     )
 
     result = asyncio.run(
-        cardcheck.check_card(CARD, target=_target(), use_identity=False)
+        cardcheck.check_card(CARD, target=_target(), use_identity=False, level="charge")
     )
     assert result.kind == "info"
     assert result.label == "CCN LIVE"

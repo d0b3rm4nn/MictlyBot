@@ -46,12 +46,14 @@ def test_catchall_es_ultimo_recurso():
 
     t = FakeTarget()
     assert match_rules('{"object": "payment_method"}', t) == ("info", "CCN LIVE")
-    assert match_rules(
-        '{"object": "payment_method", "cvc_check": "pass"}', t
-    ) == ("success", "CVV MATCHED")
-    assert match_rules(
-        '{"object": "payment_method", "cvc_check": "fail"}', t
-    ) == ("info", "CCN LIVE")
+    assert match_rules('{"object": "payment_method", "cvc_check": "pass"}', t) == (
+        "success",
+        "CVV MATCHED",
+    )
+    assert match_rules('{"object": "payment_method", "cvc_check": "fail"}', t) == (
+        "info",
+        "CCN LIVE",
+    )
     assert match_rules('{"error": {"code": "insufficient_funds"}}', t) == (
         "info",
         "INSUFFICIENT FUNDS",
@@ -88,3 +90,95 @@ def test_kinds_y_etiquetas():
         assert label[:1] not in {"✅", "🟢", "❌", "❓", "🔑"}, f"emoji en {label!r}"
 
 
+def _bin(code: str):
+    from mictlybot.bincheck import BinInfo
+
+    return BinInfo(
+        bin_number="421747",
+        bank="Compropago",
+        country="Mexico",
+        country_code=code,
+        emoji="",
+        scheme="visa",
+        card_type="credit",
+        brand="",
+        prepaid=False,
+    )
+
+
+IDENT_US = {
+    "firstname": "Ana",
+    "lastname": "Ruiz",
+    "street": "1 Main St",
+    "city": "Portland",
+    "state": "OR",
+    "zip": "97201",
+    "country": "US",
+}
+
+
+def test_pais_igual_deja_la_identidad_intacta():
+    from mictlybot.cardcheck import _alinear_pais
+
+    assert _alinear_pais(IDENT_US, _bin("US")) == IDENT_US
+
+
+def test_pais_distinto_descarta_la_direccion():
+    """Direccion de EEUU con `country: MX` es un AVS contradictorio."""
+    from mictlybot.cardcheck import _alinear_pais
+
+    limpio = _alinear_pais(IDENT_US, _bin("MX"))
+    assert limpio["country"] == "MX"
+    assert limpio["firstname"] == "Ana"
+    for clave in ("street", "city", "state", "zip"):
+        assert clave not in limpio
+
+
+def test_sin_bin_conserva_la_identidad():
+    from mictlybot.cardcheck import _alinear_pais
+
+    assert _alinear_pais(IDENT_US, None) == IDENT_US
+    assert _alinear_pais(IDENT_US, _bin("")) == IDENT_US
+
+
+def test_identidad_vacia_toma_el_pais_del_bin():
+    from mictlybot.cardcheck import _alinear_pais
+
+    assert _alinear_pais({}, _bin("MX")) == {"country": "MX"}
+
+
+def test_mercadopago_sin_level_no_cobra(monkeypatch):
+    """Un perfil MP sin `level` debe tokenizar: `charge` gasta 4.84 MXN."""
+    import asyncio
+
+    from mictlybot import cardcheck
+
+    visto = {}
+
+    class _Gate:
+        @staticmethod
+        async def attempt(card, ident, target, key, proxy, timeout, level=None):
+            visto["level"] = level
+            return '{"id":"x"}', 200
+
+        @staticmethod
+        def is_dead(raw, status):
+            return False
+
+    monkeypatch.setitem(cardcheck.GATES, "mercadopago", _Gate)
+    target = Target(
+        name="mp",
+        mode="mercadopago",
+        endpoint="https://api.mercadopago.test/v1/payments",
+        auth="bearer",
+        keys=["APP_USR-test"],
+        extra={"amount": "5"},
+    )
+    asyncio.run(
+        cardcheck.check_card(
+            CardData.parse("4509953566233704|12|2030|123"),
+            target=target,
+            use_identity=False,
+        )
+    )
+    assert visto["level"] == "tokenize"

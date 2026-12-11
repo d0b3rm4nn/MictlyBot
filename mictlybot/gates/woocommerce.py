@@ -79,6 +79,95 @@ def _base(target) -> str:
     return crudo
 
 
+# randomuser devuelve el nombre completo ("Oregon") y WooCommerce valida el
+# codigo de dos letras, asi que se normaliza antes de mandarlo.
+_ESTADOS_US = {
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "district of columbia": "DC",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
+}
+
+
+def _provincia(valor: str) -> str:
+    """Codigo de provincia de dos letras; acepta el nombre completo."""
+    valor = (valor or "").strip()
+    if len(valor) == 2 and valor.isalpha():
+        return valor.upper()
+    return _ESTADOS_US.get(valor.lower(), valor)
+
+
+def _direccion(extra: dict, ident: dict) -> dict[str, str]:
+    """Direccion coherente: provincia y ZIP siempre del mismo origen.
+
+    Un perfil puede forzar la direccion, pero solo completa. `state` sin
+    `postcode` deja provincia de un sitio y ZIP de otro, y la tienda responde
+    `invalid_shipping_option` porque no encuentra zona de envio.
+    """
+    if extra.get("state") and extra.get("postcode"):
+        provincia = _provincia(str(extra["state"]))
+        codigo_postal = str(extra["postcode"])
+    else:
+        provincia = _provincia(ident.get("state", "")) or "QT"
+        codigo_postal = ident.get("zip", "") or "76000"
+    return {
+        "address": extra.get("address")
+        or ident.get("street", "")
+        or "Av. Constituyentes 100",
+        "city": ident.get("city", "") or "Santiago de Queretaro",
+        "state": provincia,
+        "postcode": codigo_postal,
+        "country": (ident.get("country") or "MX").upper()[:2],
+    }
+
+
 def _campos_aco(target, ident: dict[str, str], card: CardData) -> dict[str, str]:
     """Campos planos que exige ACO Checkout y no son estándar de WooCommerce.
 
@@ -88,11 +177,12 @@ def _campos_aco(target, ident: dict[str, str], card: CardData) -> dict[str, str]
     extra = target.extra or {}
     nombre = ident.get("firstname", "") or "TITULAR"
     apellido = ident.get("lastname", "") or "PRUEBA"
-    calle = extra.get("address") or ident.get("street", "") or "Av. Constituyentes"
-    ciudad = ident.get("city", "") or "Santiago de Queretaro"
-    provincia = extra.get("state") or ident.get("state", "") or "QT"
-    cp = extra.get("postcode") or ident.get("zip", "") or "76000"
-    pais = (ident.get("country") or "MX").upper()[:2]
+    dir_ = _direccion(extra, ident)
+    calle = dir_["address"]
+    ciudad = dir_["city"]
+    provincia = dir_["state"]
+    cp = dir_["postcode"]
+    pais = dir_["country"]
     tel = extra.get("phone", "4421234567")
     colonia = extra.get("colonia", "Centro")
     exterior = extra.get("numero_exterior", "100")
@@ -184,42 +274,25 @@ async def attempt(
             )
             nonce = str(agregado.headers.get("nonce") or nonce)
 
+        # Misma direccion para facturacion y envio: provincia y ZIP del mismo
+        # origen, o la tienda no encuentra zona de envio.
+        dir_ = _direccion(target.extra or {}, ident)
+        direccion = {
+            "first_name": ident.get("firstname", "") or "TITULAR",
+            "last_name": ident.get("lastname", "") or "PRUEBA",
+            "address_1": dir_["address"],
+            "city": dir_["city"],
+            "state": dir_["state"],
+            "postcode": dir_["postcode"],
+            "country": dir_["country"],
+            "phone": (target.extra or {}).get("phone", "4421234567"),
+        }
         cuerpo = {
             "billing_address": {
-                "first_name": ident.get("firstname", "") or "TITULAR",
-                "last_name": ident.get("lastname", "") or "PRUEBA",
-                "address_1": (target.extra or {}).get("address")
-                or ident.get("street", "")
-                or "Av. Constituyentes 100",
-                "city": ident.get("city", "") or "Ciudad",
-                # Las tiendas exigen su propia lista de provincias, así que la
-                # del perfil manda; el identidad de randomuser no sirve.
-                "state": (target.extra or {}).get("state")
-                or ident.get("state", "")
-                or "DF",
-                "postcode": (target.extra or {}).get("postcode")
-                or ident.get("zip", "")
-                or "76000",
-                "country": (ident.get("country") or "MX").upper()[:2],
+                **direccion,
                 "email": f"probe{card.number[-4:]}@example.com",
-                "phone": (target.extra or {}).get("phone", "4421234567"),
             },
-            "shipping_address": {
-                "first_name": ident.get("firstname", "") or "TITULAR",
-                "last_name": ident.get("lastname", "") or "PRUEBA",
-                "address_1": (target.extra or {}).get("address")
-                or ident.get("street", "")
-                or "Av. Constituyentes 100",
-                "city": ident.get("city", "") or "Santiago de Queretaro",
-                "state": (target.extra or {}).get("state")
-                or ident.get("state", "")
-                or "QT",
-                "postcode": (target.extra or {}).get("postcode")
-                or ident.get("zip", "")
-                or "76000",
-                "country": (ident.get("country") or "MX").upper()[:2],
-                "phone": (target.extra or {}).get("phone", "4421234567"),
-            },
+            "shipping_address": dict(direccion),
             "payment_method": (target.extra or {}).get("gateway", ""),
             "payment_data": [
                 {"key": "wc-stripe-payment-method", "value": ""},
@@ -261,11 +334,7 @@ def verdict(raw: str, status: int = 200) -> tuple[str, str]:
     codigo = str(dato.get("code") or "")
     if "invalid_card" in codigo:
         return "danger", "CARD INVALID"
-    mensaje = str(
-        dato.get("message")
-        or (dato.get("data") or {}).get("message")
-        or ""
-    )
+    mensaje = str(dato.get("message") or (dato.get("data") or {}).get("message") or "")
     if mensaje:
         encontrado = buscar(mensaje, FAIL_RULES, ("", ""))
         if encontrado[1]:

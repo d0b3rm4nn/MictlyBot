@@ -40,6 +40,8 @@ DESTINOS = {
     "amzes": ("amazon.es", "cookies_amzes.txt"),
     # Google Pay: la sesion es de la cuenta de Google, no del marketplace.
     "gpay": ("google.com", "cookies_gpay.txt"),
+    # Venice: la sesion es de la plataforma y viaja como cookie en api/app/*.
+    "vnc": ("venice.ai", "cookies_vnc.txt"),
 }
 
 # `csm-hit`/`aws-waf-token` se dejan fuera: rotan solas y no aportan sesión.
@@ -65,6 +67,18 @@ IMPORTANTES = (
     # `__Secure-OSID` es POR SERVICIO: la de pay.google.com es la que
     # autentica en el wallet, no la de mail o photos.
     "OSID",
+)
+
+# Venice usa Clerk: la sesion viaja en `__session` y el refresh en `__refresh_`.
+# Los marcadores de arriba son de Google/Amazon y no la cubren, asi que el
+# destino trae los suyos y sustituyen a los genericos.
+IMPORTANTES_VNC = (
+    "__session",
+    "__refresh_",
+    "__client",
+    "__client_uat",
+    "__Host-",
+    "__Secure-",
 )
 
 SALT = b"saltysalt"
@@ -251,12 +265,12 @@ def _desde_cdp(puerto: int, host: str) -> list[tuple[str, str, str, bool, int]]:
     return salida
 
 
-def exportar(filas, salida: Path, host: str) -> int:
+def exportar(filas, salida: Path, host: str, marcadores=IMPORTANTES) -> int:
     lineas = ["# Netscape HTTP Cookie File", f"# {host} · {time.ctime()}", ""]
     total = 0
     for h, path, nombre, valor, secure, expira in filas:
         # Autocontenido: filtra host y nombre aunque el llamador ya acote.
-        if host not in h or not nombre.startswith(IMPORTANTES):
+        if host not in h or not nombre.startswith(marcadores):
             continue
         lineas.append(
             "\t".join(
@@ -314,14 +328,16 @@ def main(argv: list[str] | None = None) -> int:
             filas = _desde_mozilla(mozilla / "cookies.sqlite", host)
             origen = str(mozilla)
 
-    total = exportar(filas, salida, host)
+    marcadores = IMPORTANTES_VNC if args.gate == "vnc" else IMPORTANTES
+    total = exportar(filas, salida, host, marcadores)
     print(f"origen:   {origen}")
     print(f"salida:   {salida}  ({total} cookies)")
     if total == 0:
         print(f"\nNo hay cookies de {host}. Inicia sesión y repite.", file=sys.stderr)
         return 1
-    # El marcador de sesión depende del sitio: `at-*` en Amazon, `SID` en Google.
-    marcador = "SID" if args.gate == "gpay" else "at-"
+    # El marcador de sesión depende del sitio: `at-*` en Amazon, `SID` en Google,
+    # `__session` en Venice (Clerk).
+    marcador = {"gpay": "SID", "vnc": "__session"}.get(args.gate, "at-")
     if marcador not in salida.read_text(encoding="utf-8"):
         print(
             f"\nAviso: falta `{marcador}`. Sin ella la sesión no vale.",

@@ -92,6 +92,12 @@ GATE_COMMANDS: tuple[GateCommand, ...] = (
         "WooCommerce",
         "Store API del sitio · necesita store_url y nonce válido",
     ),
+    GateCommand(
+        "vnc",
+        "venice",
+        "Venice.ai",
+        "SetupIntent de Stripe en su cuenta · sesión de venice.ai + stripe_pk",
+    ),
 )
 
 

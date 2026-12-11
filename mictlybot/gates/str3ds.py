@@ -59,7 +59,7 @@ FINGERPRINT = "https://hooks.stripe.com/3d_secure_2/fingerprint"
 # ancla aquí: subir el monto no cambia el veredicto, solo la comisión.
 MINIMOS: dict[str, int] = {
     "mxn": 1000,  # 10.00 MXN
-    "usd": 50,    # 0.50 USD
+    "usd": 50,  # 0.50 USD
     "eur": 50,
     "gbp": 30,
     "cad": 50,
@@ -79,6 +79,10 @@ ERROR_RULES: tuple[tuple[str, str, str], ...] = (
     ("invalid_expiry_month", "danger", "BAD EXPIRY"),
     ("incorrect_cvc", "info", "CCN LIVE · BAD CVV"),
     ("invalid_cvc", "danger", "BAD CVV FORMAT"),
+    # Los codigos especificos van antes del generico: Stripe manda
+    # `code: card_declined` junto a `decline_code: live_mode_test_card`, y sin
+    # esta linea el cajon generico tapaba la tarjeta de prueba.
+    ("live_mode_test_card", "info", "TARJETA DE PRUEBA EN MODO LIVE"),
     ("card_declined", "danger", "CARD DECLINED"),
     ("generic_decline", "danger", "GENERIC DECLINE"),
     ("do_not_honor", "danger", "DO NOT HONOR"),
@@ -174,7 +178,7 @@ async def attempt(
     proxy_url = proxy.random() if proxy else None
     extra = target.extra or {}
     secreta = str(extra.get("secret_key") or "")
-    nombre = f'{ident.get("firstname", "")} {ident.get("lastname", "")}'.strip()
+    nombre = f"{ident.get('firstname', '')} {ident.get('lastname', '')}".strip()
 
     cuerpo_pm = {
         "type": "card",
@@ -229,9 +233,7 @@ async def attempt(
             "payment_method_options[card][request_three_d_secure]": "any",
             "return_url": str(extra.get("return_url") or "https://cinemex.com/"),
         }
-        crudo_pi, status_pi = await _post(
-            client, PI_URL, usuario=secreta, datos=datos_pi
-        )
+        crudo_pi, status_pi = await _post(client, PI_URL, usuario=secreta, datos=datos_pi)
         try:
             intent = json.loads(crudo_pi)
         except ValueError:

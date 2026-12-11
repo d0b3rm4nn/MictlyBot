@@ -18,8 +18,9 @@ IDENT = {"firstname": "ANA", "lastname": "DIAZ", "country": "MX"}
 
 
 def _t(modo, extra=None, endpoint="https://x"):
-    return Target(name="t", mode=modo, keys=(), auth="none", endpoint=endpoint,
-                  extra=extra or {})
+    return Target(
+        name="t", mode=modo, keys=(), auth="none", endpoint=endpoint, extra=extra or {}
+    )
 
 
 # --- paypal ------------------------------------------------------------------
@@ -73,12 +74,13 @@ def test_paypal_sin_access_token():
     ("raw", "status", "esperado"),
     [
         ('{"id":"CARD-1"}', 201, ("success", "CARD ADDED")),
-        ('{"details":[{"issue":"CVV2_FAILURE"}]}', 400,
-         ("info", "CCN LIVE - BAD CVV")),
-        ('{"details":[{"issue":"INVALID_EXPIRATION_DATE"}]}', 400,
-         ("danger", "BAD EXPIRY")),
-        ('{"details":[{"issue":"INVALID_NUMBER"}]}', 400,
-         ("danger", "INCORRECT NUMBER")),
+        ('{"details":[{"issue":"CVV2_FAILURE"}]}', 400, ("info", "CCN LIVE - BAD CVV")),
+        (
+            '{"details":[{"issue":"INVALID_EXPIRATION_DATE"}]}',
+            400,
+            ("danger", "BAD EXPIRY"),
+        ),
+        ('{"details":[{"issue":"INVALID_NUMBER"}]}', 400, ("danger", "INCORRECT NUMBER")),
         ("", 401, ("dead", "CLAVE RECHAZADA")),
         ('{"error":"invalid_client"}', 401, ("dead", "CLAVE RECHAZADA")),
     ],
@@ -98,12 +100,21 @@ def test_shopify_exige_shop():
 @pytest.mark.parametrize(
     ("raw", "status", "esperado"),
     [
-        ('{"payment":{"transaction":{"status":"success"}}}', 201,
-         ("success", "AUTHORIZED")),
-        ('{"payment":{"transaction":{"status":"failure","message":"CVV is invalid"}}}',
-         201, ("info", "CCN LIVE - BAD CVV")),
-        ('{"payment":{"transaction":{"status":"failure","message":"Card expired"}}}',
-         201, ("danger", "CARD EXPIRED")),
+        (
+            '{"payment":{"transaction":{"status":"success"}}}',
+            201,
+            ("success", "AUTHORIZED"),
+        ),
+        (
+            '{"payment":{"transaction":{"status":"failure","message":"CVV is invalid"}}}',
+            201,
+            ("info", "CCN LIVE - BAD CVV"),
+        ),
+        (
+            '{"payment":{"transaction":{"status":"failure","message":"Card expired"}}}',
+            201,
+            ("danger", "CARD EXPIRED"),
+        ),
         ("", 401, ("dead", "TOKEN RECHAZADO")),
         ("", 404, ("dead", "SHOP INEXISTENTE")),
     ],
@@ -126,17 +137,25 @@ def test_shopify_payload_lleva_tarjeta():
     ("raw", "status", "esperado"),
     [
         # Orden creada sin redirect: el plugin acepto el cobro.
-        ('{"order_id":123,"payment_result":{"payment_status":"success"}}', 200,
-         ("success", "ORDER PLACED")),
+        (
+            '{"order_id":123,"payment_result":{"payment_status":"success"}}',
+            200,
+            ("success", "ORDER PLACED"),
+        ),
         # Orden creada pero el pago va por redirect: la tarjeta NO se valido.
-        ('{"order_id":123,"payment_result":{"payment_status":"success",'
-         '"redirect_url":"https://www.mercadopago.com.mx/checkout/v1/redirect"}}',
-         200, ("info", "REDIRECT (SIN VALIDAR)")),
+        (
+            '{"order_id":123,"payment_result":{"payment_status":"success",'
+            '"redirect_url":"https://www.mercadopago.com.mx/checkout/v1/redirect"}}',
+            200,
+            ("info", "REDIRECT (SIN VALIDAR)"),
+        ),
         ('{"order_id":123}', 200, ("info", "ORDEN CREADA")),
-        ('{"code":"invalid_card","message":"Tarjeta rechazada"}', 400,
-         ("danger", "CARD INVALID")),
-        ('{"message":"insufficient funds"}', 400,
-         ("info", "INSUFFICIENT FUNDS")),
+        (
+            '{"code":"invalid_card","message":"Tarjeta rechazada"}',
+            400,
+            ("danger", "CARD INVALID"),
+        ),
+        ('{"message":"insufficient funds"}', 400, ("info", "INSUFFICIENT FUNDS")),
         ("sin nonce de Store API", 404, ("dead", "SIN STORE API")),
         ("", 403, ("dead", "NONCE RECHAZADO")),
     ],
@@ -168,3 +187,25 @@ def test_veredictos_son_json_validos():
     """Los payloads de prueba deben ser JSON parseable."""
     for crudo in ('{"order_id":1}', '{"payment":{"transaction":{"status":"success"}}}'):
         assert json.loads(crudo)
+
+
+def test_provincia_acepta_nombre_completo():
+    """randomuser manda "Oregon"; WooCommerce valida el codigo de dos letras."""
+    assert woocommerce._provincia("Oregon") == "OR"
+    assert woocommerce._provincia("ny") == "NY"
+    assert woocommerce._provincia("QT") == "QT"
+
+
+def test_direccion_no_mezcla_provincia_y_zip():
+    """`state` sin `postcode` desalineaba la direccion y rompia el envio."""
+    ident = {"state": "Oregon", "zip": "97201", "street": "1 Main St", "country": "US"}
+    dir_ = woocommerce._direccion({"state": "NY"}, ident)
+    assert dir_["state"] == "OR"
+    assert dir_["postcode"] == "97201"
+
+
+def test_direccion_override_completo_manda():
+    ident = {"state": "Oregon", "zip": "97201", "country": "US"}
+    dir_ = woocommerce._direccion({"state": "NY", "postcode": "10001"}, ident)
+    assert dir_["state"] == "NY"
+    assert dir_["postcode"] == "10001"

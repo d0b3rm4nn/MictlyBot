@@ -32,6 +32,7 @@ Mode = Literal[
     "paypal",
     "shopify",
     "woocommerce",
+    "venice",
 ]
 
 DEFAULT_ENDPOINT = "https://api.stripe.com/v1/payment_methods"
